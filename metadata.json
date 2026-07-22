@@ -1,0 +1,6 @@
+{
+  "name": "Local LLM Chat",
+  "description": "Download TFLite / MediaPipe LLM models from Hugging Face and run on-device AI inference offline.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
