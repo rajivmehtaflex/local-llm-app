@@ -63,7 +63,7 @@ fun MainAppScreen(viewModel: ChatViewModel = viewModel()) {
                     icon = {
                         BadgedBox(
                             badge = {
-                                if (modelStatus is ModelStatus.Ready) {
+                                if (modelStatus is ModelStatus.ActiveReady) {
                                     Badge()
                                 }
                             }

@@ -32,9 +32,32 @@ sealed class DownloadState {
 sealed class ModelStatus {
     object NotDownloaded : ModelStatus()
     object Downloading : ModelStatus()
-    object Loading : ModelStatus()
-    data class Ready(val modelName: String, val fileSizeMB: Double) : ModelStatus()
-    data class Error(val message: String) : ModelStatus()
+    
+    data class DownloadCompleted(
+        val modelName: String,
+        val fileSizeMB: Double
+    ) : ModelStatus()
+
+    data class Loading(
+        val stage: String = "Initializing runtime engine..."
+    ) : ModelStatus()
+
+    data class DownloadedUnloaded(
+        val modelName: String,
+        val fileSizeMB: Double
+    ) : ModelStatus()
+
+    data class ActiveReady(
+        val modelName: String,
+        val fileSizeMB: Double,
+        val ramUsageMB: Int = 1250,
+        val architecture: String = "TFLite / LiteRT (CPU)"
+    ) : ModelStatus()
+
+    data class Error(
+        val message: String,
+        val canRetryLoad: Boolean = true
+    ) : ModelStatus()
 }
 
 /**

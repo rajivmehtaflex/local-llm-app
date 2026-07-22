@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -90,7 +92,22 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val context = LocalContext.current
 
-    val isModelReady = modelStatus is ModelStatus.Ready
+    val isModelReady = modelStatus is ModelStatus.ActiveReady
+
+    val statusText = when (modelStatus) {
+        is ModelStatus.ActiveReady -> "Active - On-Device"
+        is ModelStatus.DownloadedUnloaded -> "Model Unloaded (In Disk)"
+        is ModelStatus.Loading -> "Loading Engine..."
+        is ModelStatus.Downloading -> "Downloading Model..."
+        else -> "Model Not Ready"
+    }
+
+    val statusColor = when (modelStatus) {
+        is ModelStatus.ActiveReady -> SuccessGreen
+        is ModelStatus.DownloadedUnloaded -> MaterialTheme.colorScheme.tertiary
+        is ModelStatus.Loading -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.error
+    }
 
     // Auto scroll to bottom when new messages or streaming tokens arrive
     LaunchedEffect(messages.size, messages.lastOrNull()?.text) {
@@ -132,11 +149,11 @@ fun ChatScreen(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(if (isModelReady) SuccessGreen else MaterialTheme.colorScheme.error)
+                                        .background(statusColor)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (isModelReady) "Offline - On-Device" else "Model Not Ready",
+                                    text = statusText,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -207,6 +224,45 @@ fun ChatScreen(
                                     Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
                                 }
                             )
+                        }
+                    }
+                }
+            }
+
+            // Unloaded Model Quick Load Banner
+            if (modelStatus is ModelStatus.DownloadedUnloaded) {
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Model File Exists on Disk",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                            Text(
+                                text = "Engine is currently unloaded. Tap to load into memory.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+                            )
+                        }
+                        Button(
+                            onClick = { viewModel.loadModelEngine() },
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary
+                            )
+                        ) {
+                            Text("Load Engine")
                         }
                     }
                 }

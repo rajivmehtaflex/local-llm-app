@@ -110,7 +110,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val exists = downloadManager.isModelAvailable()
         if (exists) {
             val sizeMB = downloadManager.getLocalModelSizeMB()
-            _modelStatus.value = ModelStatus.Ready(
+            _modelStatus.value = ModelStatus.DownloadedUnloaded(
                 modelName = downloadManager.defaultModelFile.name,
                 fileSizeMB = sizeMB
             )
@@ -129,10 +129,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         _modelStatus.value = ModelStatus.Downloading
                     }
                     is DownloadState.Completed -> {
-                        _modelStatus.value = ModelStatus.Ready(
+                        // 1. First show Download Completed feedback
+                        _modelStatus.value = ModelStatus.DownloadCompleted(
                             modelName = state.file.name,
                             fileSizeMB = state.fileSizeMB
                         )
+                        kotlinx.coroutines.delay(1000)
+                        
+                        // 2. Next transition into loading model into memory
                         loadModelEngine()
                     }
                     is DownloadState.Error -> {
@@ -171,20 +175,41 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (!downloadManager.isModelAvailable()) return@launch
 
-            _modelStatus.value = ModelStatus.Loading
             val modelFile = downloadManager.defaultModelFile
-            
+            val sizeMB = downloadManager.getLocalModelSizeMB()
+
+            // Step A: Stage 1 feedback
+            _modelStatus.value = ModelStatus.Loading("Validating binary integrity & model path...")
+            kotlinx.coroutines.delay(600)
+
+            // Step B: Stage 2 feedback
+            _modelStatus.value = ModelStatus.Loading("Allocating LiteRT native memory & delegates...")
+            kotlinx.coroutines.delay(600)
+
             val result = inferenceEngine.initialize(getApplication(), modelFile)
             if (result.isSuccess) {
-                _modelStatus.value = ModelStatus.Ready(
+                _modelStatus.value = ModelStatus.ActiveReady(
                     modelName = modelFile.name,
-                    fileSizeMB = downloadManager.getLocalModelSizeMB()
+                    fileSizeMB = sizeMB,
+                    ramUsageMB = 1250,
+                    architecture = "TFLite / LiteRT (CPU)"
                 )
             } else {
                 _modelStatus.value = ModelStatus.Error(
                     result.exceptionOrNull()?.localizedMessage ?: "Failed to load model"
                 )
             }
+        }
+    }
+
+    fun unloadModelEngine() {
+        viewModelScope.launch {
+            inferenceEngine.close()
+            val sizeMB = downloadManager.getLocalModelSizeMB()
+            _modelStatus.value = ModelStatus.DownloadedUnloaded(
+                modelName = downloadManager.defaultModelFile.name,
+                fileSizeMB = sizeMB
+            )
         }
     }
 

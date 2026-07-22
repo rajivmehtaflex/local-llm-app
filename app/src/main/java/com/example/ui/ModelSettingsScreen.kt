@@ -137,6 +137,7 @@ fun ModelSettingsScreen(
         ) {
             // Hero Status Card
             ModelStatusHeaderCard(
+                viewModel = viewModel,
                 modelStatus = modelStatus,
                 downloadState = downloadState,
                 availableDiskMB = availableDiskMB,
@@ -266,13 +267,13 @@ fun ModelSettingsScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        if (modelStatus is ModelStatus.Ready) "Re-download Model" else "Download Model"
+                                        if (modelStatus is ModelStatus.ActiveReady || modelStatus is ModelStatus.DownloadedUnloaded) "Re-download Model" else "Download Model"
                                     )
                                 }
                             }
                         }
 
-                        if (modelStatus is ModelStatus.Ready) {
+                        if (modelStatus is ModelStatus.ActiveReady || modelStatus is ModelStatus.DownloadedUnloaded) {
                             OutlinedButton(
                                 onClick = { viewModel.deleteModel() },
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorRed),
@@ -301,6 +302,7 @@ fun ModelSettingsScreen(
 
 @Composable
 private fun ModelStatusHeaderCard(
+    viewModel: ChatViewModel,
     modelStatus: ModelStatus,
     downloadState: DownloadState,
     availableDiskMB: Double,
@@ -335,37 +337,187 @@ private fun ModelStatusHeaderCard(
                 StatusBadge(modelStatus = modelStatus)
             }
 
-            when (modelStatus) {
-                is ModelStatus.Ready -> {
+            when (val status = modelStatus) {
+                is ModelStatus.ActiveReady -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Model Active & Ready for Chat",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = SuccessGreen
+                            )
+                        }
+                        Text(
+                            text = "${status.modelName} (${String.format(Locale.US, "%.1f", status.fileSizeMB)} MB) is currently loaded into RAM and ready for local inference.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        // Memory & Delegate Pill
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "RAM: ~${status.ramUsageMB} MB",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = status.architecture,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onNavigateToChat,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .testTag("open_chat_button"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary
+                            )
+                        ) {
+                            Text("Open Chat Interface", fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "Start Chat"
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { viewModel.unloadModelEngine() },
+                            modifier = Modifier
+                                .height(50.dp)
+                                .testTag("unload_model_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PauseCircle,
+                                contentDescription = "Unload Engine"
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Unload RAM")
+                        }
+                    }
+                }
+
+                is ModelStatus.DownloadedUnloaded -> {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Model Loaded & Offline Ready",
+                            text = "Model Stored on Disk (Unloaded)",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${modelStatus.modelName} (${String.format(Locale.US, "%.1f", modelStatus.fileSizeMB)} MB) is ready for local inference.",
+                            text = "${status.modelName} (${String.format(Locale.US, "%.1f", status.fileSizeMB)} MB) is saved locally. Load the engine into memory to begin local chat.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
                     Button(
-                        onClick = onNavigateToChat,
+                        onClick = { viewModel.loadModelEngine() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
-                            .testTag("open_chat_button"),
+                            .testTag("load_engine_button"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary
                         )
                     ) {
-                        Text("Open Chat Interface", fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.width(8.dp))
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "Start Chat"
+                            imageVector = Icons.Default.Memory,
+                            contentDescription = "Load Engine"
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Load Engine into RAM", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                is ModelStatus.DownloadCompleted -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "Downloaded",
+                                tint = SuccessGreen,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Download Completed!",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = SuccessGreen
+                            )
+                        }
+                        Text(
+                            text = "Model binary saved successfully. Preparing to initialize runtime engine...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                        )
+                    }
+                }
+
+                is ModelStatus.Loading -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Loading",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Loading Runtime Engine...",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = status.stage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium
+                        )
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
                         )
                     }
                 }
@@ -384,7 +536,7 @@ private fun ModelStatusHeaderCard(
                 }
 
                 is ModelStatus.Error -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = "Download / Load Error",
                             style = MaterialTheme.typography.titleMedium,
@@ -392,10 +544,19 @@ private fun ModelStatusHeaderCard(
                             color = ErrorRed
                         )
                         Text(
-                            text = modelStatus.message,
+                            text = status.message,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Button(
+                            onClick = { viewModel.loadModelEngine() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Retry Loading Engine")
+                        }
                     }
                 }
 
@@ -442,10 +603,22 @@ private fun ModelStatusHeaderCard(
 @Composable
 private fun StatusBadge(modelStatus: ModelStatus) {
     val (backgroundColor, textColor, text, icon) = when (modelStatus) {
-        is ModelStatus.Ready -> Quadruple(
+        is ModelStatus.ActiveReady -> Quadruple(
             SuccessGreen.copy(alpha = 0.15f),
             SuccessGreen,
-            "Ready",
+            "Active & Ready",
+            Icons.Default.CheckCircle
+        )
+        is ModelStatus.DownloadedUnloaded -> Quadruple(
+            WarningAmber.copy(alpha = 0.15f),
+            WarningAmber,
+            "Unloaded (On Disk)",
+            Icons.Default.Storage
+        )
+        is ModelStatus.DownloadCompleted -> Quadruple(
+            SuccessGreen.copy(alpha = 0.15f),
+            SuccessGreen,
+            "Downloaded",
             Icons.Default.CheckCircle
         )
         is ModelStatus.Downloading -> Quadruple(
@@ -457,7 +630,7 @@ private fun StatusBadge(modelStatus: ModelStatus) {
         is ModelStatus.Loading -> Quadruple(
             MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
             MaterialTheme.colorScheme.primary,
-            "Initializing",
+            "Loading Runtime",
             Icons.Default.Refresh
         )
         is ModelStatus.Error -> Quadruple(

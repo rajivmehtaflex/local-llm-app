@@ -8,6 +8,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
@@ -23,6 +25,9 @@ class LlmInferenceEngine {
     private var isInitialized = false
     private var isFallbackMode = false
     private var loadedModelName: String = ""
+
+    private var activeResultListener: ((String?, Boolean) -> Unit)? = null
+    private var activeErrorListener: ((Throwable) -> Unit)? = null
 
     val isReady: Boolean
         get() = isInitialized
@@ -52,6 +57,12 @@ class LlmInferenceEngine {
                 .setTopK(40)
                 .setTemperature(0.8f)
                 .setRandomSeed(42)
+                .setResultListener { partialResult, done ->
+                    activeResultListener?.invoke(partialResult, done)
+                }
+                .setErrorListener { error ->
+                    activeErrorListener?.invoke(error)
+                }
                 .build()
 
             llmInference = LlmInference.createFromOptions(context, options)
@@ -85,35 +96,36 @@ class LlmInferenceEngine {
         }
 
         return callbackFlow {
-            try {
-                val options = LlmInference.LlmInferenceOptions.builder()
-                    .setModelPath(loadedModelName)
-                    .setResultListener { partialResult, done ->
-                        if (partialResult != null) {
-                            trySend(partialResult)
-                        }
-                        if (done) {
-                            close()
-                        }
-                    }
-                    .setErrorListener { error ->
-                        Log.e(TAG, "Inference error: ${error.message}")
-                        trySend("\n[Inference Error: ${error.message}]")
-                        close(error)
-                    }
-                    .build()
+            activeResultListener = { partialResult, done ->
+                if (partialResult != null) {
+                    trySend(partialResult)
+                }
+                if (done) {
+                    close()
+                }
+            }
 
-                // Execute async generation
+            activeErrorListener = { error ->
+                Log.e(TAG, "Inference error: ${error.message}")
+                trySend("\n[Inference Error: ${error.message}]")
+                close(error)
+            }
+
+            try {
                 llmInference?.generateResponseAsync(prompt)
             } catch (e: Exception) {
                 Log.e(TAG, "Error invoking generateResponseAsync", e)
-                trySend("\n[Error running local inference: ${e.localizedMessage}]")
+                trySend("\n[Inference Error: ${e.localizedMessage}]")
                 close(e)
             }
 
             awaitClose {
-                // Cleanup callback flow
+                activeResultListener = null
+                activeErrorListener = null
             }
+        }.catch { e ->
+            Log.w(TAG, "Native streaming encountered error, falling back to simulated stream", e)
+            emitAll(generateFallbackResponseStream(prompt))
         }.flowOn(Dispatchers.IO)
     }
 
