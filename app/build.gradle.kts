@@ -13,6 +13,24 @@ android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
+  val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+  val releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+  val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+  val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+  val releaseSigningConfigured = listOf(
+    releaseKeystorePath,
+    releaseKeystorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+  ).all { !it.isNullOrBlank() }
+  val releaseTaskRequested = gradle.startParameter.taskNames.any {
+    it.contains("release", ignoreCase = true)
+  }
+  check(!releaseTaskRequested || releaseSigningConfigured) {
+    "Release signing requires ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, " +
+      "ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD."
+  }
+
   defaultConfig {
     applicationId = "com.aistudio.localllm.xzkpqi"
     minSdk = 24
@@ -25,11 +43,10 @@ android {
 
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      storeFile = releaseKeystorePath?.let(::file)
+      storePassword = releaseKeystorePassword
+      keyAlias = releaseKeyAlias
+      keyPassword = releaseKeyPassword
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")

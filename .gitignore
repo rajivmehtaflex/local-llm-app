@@ -16,3 +16,17 @@
 local.properties
 .env
 debug.keystore
+
+# Release credentials and generated distribution artifacts.
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab
+*qr*.png
+/build/artifacts
+
+# Downloaded local model files.
+*.bin
+*.tflite
+*.task
